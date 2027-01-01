@@ -3,6 +3,7 @@
 package netutil
 
 import (
+	"encoding/binary"
 	"encoding/hex"
 	"fmt"
 	"net"
@@ -14,6 +15,15 @@ import (
 // and friends) into an IP and a port. It supports both the 8-hex-digit
 // IPv4 form and the 32-hex-digit IPv6 form.
 func ParseHexAddr(field string) (net.IP, uint16, error) {
+	return parseHexAddr(field, binary.NativeEndian)
+}
+
+// parseHexAddr decodes an address printed by a kernel whose byte order is
+// order. The kernel prints each 32-bit word of the address, held in
+// network byte order in memory, as a number in its own byte order: on a
+// little-endian machine 127.0.0.1 reads 0100007F, on a big-endian one
+// (s390x) 7F000001.
+func parseHexAddr(field string, order binary.ByteOrder) (net.IP, uint16, error) {
 	parts := strings.SplitN(field, ":", 2)
 	if len(parts) != 2 {
 		return nil, 0, fmt.Errorf("netutil: malformed address field %q", field)
@@ -29,23 +39,18 @@ func ParseHexAddr(field string) (net.IP, uint16, error) {
 	if err != nil {
 		return nil, 0, fmt.Errorf("netutil: bad address in %q: %w", field, err)
 	}
-
-	var ip net.IP
-	switch len(raw) {
-	case 4:
-		// Stored as a little-endian 32-bit word: reverse the 4 bytes.
-		ip = net.IPv4(raw[3], raw[2], raw[1], raw[0])
-	case 16:
-		// Stored as four little-endian 32-bit words: reverse each word.
-		ip = make(net.IP, 16)
-		for word := 0; word < 4; word++ {
-			for b := 0; b < 4; b++ {
-				ip[word*4+b] = raw[word*4+(3-b)]
-			}
-		}
-	default:
+	if len(raw) != 4 && len(raw) != 16 {
 		return nil, 0, fmt.Errorf("netutil: unexpected address length %d in %q", len(raw), field)
 	}
 
+	// Each word of the hex string is a number; laying it out in memory in
+	// the kernel's byte order gives back the address bytes.
+	ip := make(net.IP, len(raw))
+	for i := 0; i < len(raw); i += 4 {
+		order.PutUint32(ip[i:], binary.BigEndian.Uint32(raw[i:]))
+	}
+	if len(ip) == 4 {
+		ip = net.IPv4(ip[0], ip[1], ip[2], ip[3])
+	}
 	return ip, uint16(port), nil
 }
