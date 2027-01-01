@@ -2,7 +2,7 @@ module github.com/padovanl/portop
 
 go 1.26.0
 
-toolchain go1.26.11
+toolchain go1.26.12
 
 require (
 	github.com/atotto/clipboard v0.1.4
