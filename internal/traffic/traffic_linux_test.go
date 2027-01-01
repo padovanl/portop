@@ -1,10 +1,13 @@
 package traffic
 
 import (
+	"errors"
 	"io"
 	"net"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // A live loopback connection carrying a known number of bytes shows up
@@ -42,9 +45,14 @@ func TestSampleCountsALiveConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	counters := Sample()
-	if counters == nil {
-		t.Fatal("no counters")
+	counters, err := sample()
+	if err != nil {
+		// Package builders (Debian's buildds) run unprivileged, where the
+		// kernel may not load the inet_diag and tcp_diag modules on demand.
+		if unavailable(err) {
+			t.Skipf("socket diagnostics are not available here: %v", err)
+		}
+		t.Fatal(err)
 	}
 	c := client.LocalAddr().(*net.TCPAddr)
 	s := server.LocalAddr().(*net.TCPAddr)
@@ -96,4 +104,15 @@ func TestCountersSubtractTheSYNOnlyForOutgoingConnections(t *testing.T) {
 			t.Errorf("%v = %+v, want %+v", k, got[k], w)
 		}
 	}
+}
+
+// unavailable is true for errors meaning the kernel offers no socket
+// diagnostics to this process, rather than a broken request.
+func unavailable(err error) bool {
+	for _, e := range []error{unix.ENOENT, unix.EPERM, unix.EACCES, unix.EOPNOTSUPP, unix.EPROTONOSUPPORT, unix.EAFNOSUPPORT} {
+		if errors.Is(err, e) {
+			return true
+		}
+	}
+	return false
 }
