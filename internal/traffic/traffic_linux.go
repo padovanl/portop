@@ -3,6 +3,7 @@ package traffic
 import (
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"net"
 	"strconv"
 	"syscall"
@@ -120,6 +121,13 @@ func dump(fd int, family uint8, seq uint32, socks *[]diagSocket) error {
 			case unix.NLMSG_DONE:
 				return nil
 			case unix.NLMSG_ERROR:
+				// The message starts with the negated errno, so callers
+				// can tell "not available here" from other failures.
+				if len(m.Data) >= 4 {
+					if code := int32(binary.NativeEndian.Uint32(m.Data)); code < 0 {
+						return fmt.Errorf("traffic: sock_diag request refused: %w", syscall.Errno(-code))
+					}
+				}
 				return errors.New("traffic: sock_diag request refused")
 			}
 			if s, ok := parseDiagMsg(m.Data); ok {
