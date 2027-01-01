@@ -86,6 +86,7 @@ winget:
     package_identifier: padovanl.portop
     publisher: Luca Padovan
     publisher_url: https://github.com/padovanl
+    privacy_url: https://github.com/padovanl/portop/blob/main/PRIVACY.md
     author: Luca Padovan
     short_description: htop-style TUI that shows what is really using your TCP/UDP ports.
     description: >-
