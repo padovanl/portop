@@ -137,11 +137,18 @@ func TestLinuxLiveMPTCPSockets(t *testing.T) {
 			if err != nil || !mptcp {
 				t.Fatalf("MPTCP negotiation: %v, %v", mptcp, err)
 			}
-			if _, err := scanMPTCP(); err != nil {
+			subflows, err := scanMPTCP()
+			if err != nil {
 				if errors.Is(err, unix.ENOENT) || errors.Is(err, unix.EOPNOTSUPP) || errors.Is(err, unix.EINVAL) {
 					t.Skipf("MPTCP diagnostics unavailable: %v", err)
 				}
 				t.Fatal(err)
+			}
+			// Linux before 6.15 reports a socket's upper-layer protocol
+			// only to CAP_NET_ADMIN (tcp_diag_get_aux), so an unprivileged
+			// test, such as a Debian package build, sees no MPTCP socket.
+			if len(subflows) == 0 {
+				t.Skip("socket diagnostics report no upper-layer protocol here (Linux before 6.15 without CAP_NET_ADMIN)")
 			}
 			conns, err := Scan()
 			if err != nil {
